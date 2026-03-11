@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DB Query Editor</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="dot-wrap"><div class="dot"></div></div>
+          <div>
+            <div class="title">DB Query Editor</div>
+            <div class="subtitle">PostgreSQL / RDS / Aurora</div>
+          </div>
+        </div>
+
+        <div id="activeConn" class="connBadge" aria-live="polite">
+          no active connection
+        </div>
+
+        <div class="actions">
+          <button id="btnPing" class="btn btn-secondary" type="button">
+            Test connection
+          </button>
+          <button id="btnRun" class="btn btn-primary" type="button">
+            ▶ Run query
+          </button>
+        </div>
+      </header>
+
+      <main class="layout">
+        <!-- ── SIDEBAR ── -->
+        <aside class="sidebar">
+          <div class="card">
+            <details open>
+              <summary>Connections</summary>
+              <div class="sidebar-section">
+                <div class="row">
+                  <label for="connName">Profile name</label>
+                  <input
+                    id="connName"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="e.g. dev-eu-north-1"
+                  />
+                </div>
+                <div class="miniActions">
+                  <button
+                    id="btnSaveConn"
+                    class="btn btn-secondary btn-mini"
+                    type="button"
+                  >
+                    Save
+                  </button>
+                  <button
+                    id="btnNewConn"
+                    class="btn btn-ghost btn-mini"
+                    type="button"
+                  >
+                    New
+                  </button>
+                </div>
+                <div class="hint">Passwords are never stored.</div>
+                <div id="connList" class="list"></div>
+              </div>
+            </details>
+
+            <details>
+              <summary>Saved Queries</summary>
+              <div class="sidebar-section">
+                <div class="row">
+                  <label for="queryName">Query name</label>
+                  <input
+                    id="queryName"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="e.g. list latest users"
+                  />
+                </div>
+                <div class="miniActions">
+                  <button
+                    id="btnSaveQuery"
+                    class="btn btn-secondary btn-mini"
+                    type="button"
+                  >
+                    Save
+                  </button>
+                  <button
+                    id="btnClearQuery"
+                    class="btn btn-ghost btn-mini"
+                    type="button"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div id="savedList" class="list"></div>
+              </div>
+            </details>
+
+            <details>
+              <summary>History</summary>
+              <div class="sidebar-section">
+                <div class="miniActions">
+                  <button
+                    id="btnClearHistory"
+                    class="btn btn-ghost btn-mini btn-danger"
+                    type="button"
+                  >
+                    Clear history
+                  </button>
+                </div>
+                <div id="historyList" class="list"></div>
+              </div>
+            </details>
+          </div>
+        </aside>
+
+        <!-- ── MAIN COLUMN ── -->
+        <div class="mainCol">
+          <!-- Connection -->
+          <section class="card connCard">
+            <details id="connDetails" class="connDetails">
+              <summary>
+                <span class="connChevron">›</span>
+                <span class="connTitle">Connection</span>
+                <span id="connSummary" class="connSummary"
+                  >configure to connect</span
+                >
+              </summary>
+
+              <div class="connBody">
+                <div class="url-row">
+                  <label for="dbUrl"
+                    >DATABASE_URL
+                    <span
+                      style="
+                        color: var(--muted);
+                        font-weight: 400;
+                        text-transform: none;
+                        letter-spacing: 0;
+                      "
+                      >(optional — overrides fields below)</span
+                    ></label
+                  >
+                  <input
+                    id="dbUrl"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="postgresql://user:pass@host:5432/dbname"
+                  />
+                </div>
+
+                <div class="cols">
+                  <div class="row">
+                    <label for="host">Host</label>
+                    <input
+                      id="host"
+                      type="text"
+                      autocomplete="off"
+                      placeholder="your-db.xxxxx.eu-north-1.rds.amazonaws.com"
+                    />
+                  </div>
+                  <div class="row">
+                    <label for="port">Port</label>
+                    <input
+                      id="port"
+                      type="number"
+                      autocomplete="off"
+                      value="5432"
+                    />
+                  </div>
+                </div>
+
+                <div class="cols">
+                  <div class="row">
+                    <label for="database">Database</label>
+                    <input
+                      id="database"
+                      type="text"
+                      autocomplete="off"
+                      placeholder="postgres"
+                    />
+                  </div>
+                  <div class="row">
+                    <label for="user">User</label>
+                    <input
+                      id="user"
+                      type="text"
+                      autocomplete="off"
+                      placeholder="postgres"
+                    />
+                  </div>
+                </div>
+
+                <div class="row">
+                  <label for="password">Password</label>
+                  <input
+                    id="password"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="••••••••"
+                  />
+                </div>
+
+                <div class="inline">
+                  <label class="check">
+                    <input id="sslEnabled" type="checkbox" checked />
+                    <span>Use SSL</span>
+                  </label>
+                  <label class="check">
+                    <input id="sslRejectUnauthorized" type="checkbox" />
+                    <span>Reject unauthorized</span>
+                  </label>
+                  <label class="check">
+                    <input id="remember" type="checkbox" />
+                    <span>Remember locally</span>
+                  </label>
+                </div>
+
+                <details class="advanced">
+                  <summary>▸ Advanced SSL (optional)</summary>
+                  <div class="row" style="margin-top: 8px">
+                    <label for="caPem">CA PEM</label>
+                    <textarea
+                      id="caPem"
+                      rows="4"
+                      placeholder="Paste CA certificate PEM here for full verification."
+                    ></textarea>
+                  </div>
+                </details>
+              </div>
+            </details>
+          </section>
+
+          <!-- SQL Editor -->
+          <section class="card sqlCard">
+            <div class="card-header">
+              <h2>SQL Editor</h2>
+              <div class="sqlMeta">
+                <span class="kbd">⌘</span><span class="kbd">↵</span>
+                <span style="color: var(--muted)">run</span>
+                &nbsp;·&nbsp;
+                <span class="kbd">⌘</span><span class="kbd">S</span>
+                <span style="color: var(--muted)">save</span>
+              </div>
+            </div>
+            <textarea
+              id="sql"
+              spellcheck="false"
+              placeholder="SELECT now();"
+            ></textarea>
+            <div class="sql-footer">
+              <div id="status" class="status"></div>
+            </div>
+          </section>
+
+          <!-- Results -->
+          <section class="card results">
+            <div class="card-header">
+              <h2>Results</h2>
+              <div id="meta" class="meta"></div>
+            </div>
+            <div class="tableWrap">
+              <table id="table">
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <pre id="error" class="error" hidden></pre>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
