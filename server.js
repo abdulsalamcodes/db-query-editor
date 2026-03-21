@@ -86,6 +86,52 @@ async function runQuery({ connection, sql }) {
   }
 }
 
+function quoteIdentifier(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error('Invalid identifier.');
+  }
+
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+async function listTables(connection) {
+  const sql = `
+    SELECT
+      t.table_schema AS schema,
+      t.table_name AS name,
+      COALESCE(s.n_live_tup::bigint, 0) AS estimated_rows
+    FROM information_schema.tables t
+    LEFT JOIN pg_stat_user_tables s
+      ON s.schemaname = t.table_schema
+     AND s.relname = t.table_name
+    WHERE t.table_type = 'BASE TABLE'
+      AND t.table_schema NOT IN ('pg_catalog', 'information_schema')
+    ORDER BY t.table_schema, t.table_name
+  `;
+
+  const result = await runQuery({ connection, sql });
+  return {
+    ok: true,
+    durationMs: result.durationMs,
+    tables: result.rows,
+  };
+}
+
+async function getTableRows(connection, schema, table) {
+  const qualifiedTable = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
+  const sql = `SELECT * FROM ${qualifiedTable}`;
+  const result = await runQuery({ connection, sql });
+
+  return {
+    ok: true,
+    durationMs: result.durationMs,
+    command: result.command,
+    rowCount: result.rowCount ?? result.rows.length,
+    columns: result.columns,
+    rows: result.rows,
+  };
+}
+
 app.post('/api/ping', async (req, res) => {
   try {
     const out = await runQuery({ connection: req.body?.connection, sql: 'SELECT 1 AS ok' });
@@ -107,8 +153,32 @@ app.post('/api/query', async (req, res) => {
   }
 });
 
+app.post('/api/tables', async (req, res) => {
+  try {
+    const out = await listTables(req.body?.connection);
+    res.json(out);
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err?.message || 'Could not load tables.' });
+  }
+});
+
+app.post('/api/table-data', async (req, res) => {
+  try {
+    const schema = String(req.body?.schema || '').trim();
+    const table = String(req.body?.table || '').trim();
+
+    if (!schema || !table) {
+      throw new Error('Schema and table are required.');
+    }
+
+    const out = await getTableRows(req.body?.connection, schema, table);
+    res.json(out);
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err?.message || 'Could not load table data.' });
+  }
+});
+
 const port = process.env.PORT ? Number(process.env.PORT) : 7788;
 app.listen(port, '127.0.0.1', () => {
   console.log(`DB Query Editor running on http://localhost:${port}`);
 });
-
