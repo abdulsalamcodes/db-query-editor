@@ -92,6 +92,7 @@ function syncNavState() {
     browser: $("navBrowserBtn"),
     editor: $("navEditorBtn"),
     conn: $("navConnBtn"),
+    server: $("navServerBtn"),
   };
 
   Object.entries(navButtons).forEach(([key, el]) => {
@@ -741,13 +742,14 @@ function renderTabs() {
 }
 
 function switchSidebar(sidebar) {
-  activeSidebar = ["browser", "editor"].includes(sidebar)
+  activeSidebar = ["browser", "editor", "server"].includes(sidebar)
     ? sidebar
     : "browser";
 
   const sidebars = {
     browser: $("tableRail"),
     editor: $("queryRail"),
+    server: $("serverRail"),
   };
 
   Object.entries(sidebars).forEach(([key, el]) => {
@@ -757,12 +759,17 @@ function switchSidebar(sidebar) {
 }
 
 function setWorkspace(workspace, sidebar = workspace) {
-  activeWorkspace = workspace === "editor" ? "editor" : "browser";
+  activeWorkspace = ["editor", "server"].includes(workspace) ? workspace : "browser";
   localStorage.setItem(STORAGE.workspace, activeWorkspace);
 
   const isBrowser = activeWorkspace === "browser";
+  const isServer = activeWorkspace === "server";
   $("browserView").classList.toggle("hidden", !isBrowser);
-  $("editorView").classList.toggle("hidden", isBrowser);
+  $("editorView").classList.toggle("hidden", activeWorkspace !== "editor");
+  $("serverView").classList.toggle("hidden", !isServer);
+  $("tabRow").classList.toggle("hidden", isServer);
+  $("btnRefreshTables").classList.toggle("hidden", isServer);
+  $("btnRun").classList.toggle("hidden", isServer);
   switchSidebar(sidebar);
 }
 
@@ -1173,4 +1180,238 @@ document.addEventListener("DOMContentLoaded", () => {
     const el = $(id);
     el.addEventListener("input", updateConnUi);
   });
+
+  // ── SERVER MANAGER ──────────────────────────────────────────────────────────
+  $("navServerBtn").addEventListener("click", () => {
+    setWorkspace("server");
+    loadSSHConfig();
+  });
+  $("btnSaveSSH").addEventListener("click", saveSSHConfig);
+  $("btnTestSSH").addEventListener("click", testSSHConnection);
+  $("btnRefreshStats").addEventListener("click", loadServerStats);
+  $("btnRefreshPM2").addEventListener("click", loadPM2List);
+  $("btnStartLogs").addEventListener("click", startLogStream);
+  $("btnStopLogs").addEventListener("click", stopLogStream);
+  $("btnClearLogs").addEventListener("click", () => { $("smLogOutput").innerHTML = ""; });
+  $("btnLoadEnv").addEventListener("click", loadEnv);
+  $("btnSaveEnv").addEventListener("click", saveEnv);
+
+  $("smLogOutput").addEventListener("scroll", function () {
+    smAutoScroll = this.scrollHeight - this.scrollTop <= this.clientHeight + 60;
+  });
+
+  if (activeWorkspace === "server") {
+    loadSSHConfig();
+  }
 });
+
+// ── SERVER MANAGER LOGIC ─────────────────────────────────────────────────────
+
+let logEventSource = null;
+let smAutoScroll = true;
+
+function smSetStatus(id, text, kind) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text;
+  el.className = "status-msg" + (kind ? " " + kind : "");
+}
+
+async function loadSSHConfig() {
+  try {
+    const res = await fetch("/api/server/config");
+    const data = await res.json();
+    const c = data.config || {};
+    $("sshHost").value = c.host || "";
+    $("sshUser").value = c.user || "";
+    $("sshPort").value = c.port || 22;
+    $("sshKeyPath").value = c.keyPath || "";
+    $("sshEnvPath").value = c.envPath || "";
+  } catch { /* ignore */ }
+}
+
+async function saveSSHConfig() {
+  const body = {
+    host: $("sshHost").value.trim(),
+    user: $("sshUser").value.trim(),
+    port: Number($("sshPort").value) || 22,
+    keyPath: $("sshKeyPath").value.trim(),
+    envPath: $("sshEnvPath").value.trim(),
+  };
+  await postJson("/api/server/config", body);
+}
+
+async function testSSHConnection() {
+  try {
+    smSetStatus("sshStatus", "Saving config…", "");
+    await saveSSHConfig();
+    smSetStatus("sshStatus", "Connecting…", "");
+    const data = await postJson("/api/server/connect", {});
+    smSetStatus("sshStatus", `Connected · ${data.hostname}`, "ok");
+    $("sshIndicator").classList.add("connected");
+    loadServerStats();
+    loadPM2List();
+  } catch (err) {
+    smSetStatus("sshStatus", err.message, "bad");
+    $("sshIndicator").classList.remove("connected");
+  }
+}
+
+async function loadServerStats() {
+  try {
+    const data = await fetch("/api/server/stats").then((r) => r.json());
+    if (!data.ok) throw new Error(data.error);
+    $("smStatDisk").textContent = data.disk;
+    $("smStatMem").textContent = data.memory;
+    $("smStatLoad").textContent = data.load;
+  } catch (err) {
+    $("smStatDisk").textContent = err.message;
+    $("smStatMem").textContent = "—";
+    $("smStatLoad").textContent = "—";
+  }
+}
+
+async function loadPM2List() {
+  const wrap = $("smPM2List");
+  try {
+    const data = await fetch("/api/server/pm2/list").then((r) => r.json());
+    if (!data.ok) throw new Error(data.error);
+
+    if (data.processes.length === 0) {
+      wrap.innerHTML = '<div class="sm-empty">No PM2 processes found.</div>';
+      return;
+    }
+
+    const sel = $("smLogApp");
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">All apps</option>';
+    data.processes.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.name;
+      opt.textContent = p.name;
+      if (p.name === prev) opt.selected = true;
+      sel.appendChild(opt);
+    });
+
+    wrap.innerHTML = "";
+    const table = document.createElement("table");
+    table.className = "sm-pm2-table";
+    table.innerHTML =
+      "<thead><tr><th>Name</th><th>Status</th><th>CPU</th><th>Memory</th><th>Restarts</th><th></th></tr></thead>";
+    const tbody = document.createElement("tbody");
+
+    data.processes.forEach((p) => {
+      const tr = document.createElement("tr");
+      const statusClass =
+        p.status === "online" ? "pm2-online" :
+        p.status === "errored" ? "pm2-error" : "pm2-stopped";
+      const memStr = p.memory >= 1024 ? `${(p.memory / 1024).toFixed(1)} GB` : `${p.memory} MB`;
+      tr.innerHTML = `
+        <td class="pm2-name">${p.name}</td>
+        <td><span class="pm2-badge ${statusClass}">${p.status}</span></td>
+        <td>${p.cpu}%</td>
+        <td>${memStr}</td>
+        <td>${p.restarts}</td>
+        <td></td>`;
+
+      const btn = document.createElement("button");
+      btn.className = "btn btn-sm btn-ghost";
+      btn.type = "button";
+      btn.textContent = "Restart";
+      btn.addEventListener("click", () => restartPM2App(p.name, btn));
+      tr.querySelector("td:last-child").appendChild(btn);
+      tbody.appendChild(tr);
+    });
+
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+  } catch (err) {
+    wrap.innerHTML = `<div class="sm-empty sm-error">${err.message}</div>`;
+  }
+}
+
+async function restartPM2App(name, btn) {
+  const orig = btn.textContent;
+  btn.textContent = "Restarting…";
+  btn.disabled = true;
+  try {
+    await postJson("/api/server/pm2/restart", { name });
+    btn.textContent = "Done ✓";
+    setTimeout(() => loadPM2List(), 1800);
+  } catch (err) {
+    btn.textContent = "Failed";
+    smSetStatus("sshStatus", err.message, "bad");
+  }
+  setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 2500);
+}
+
+function startLogStream() {
+  stopLogStream();
+  const app = $("smLogApp").value;
+  const url = `/api/server/pm2/logs?app=${encodeURIComponent(app)}&lines=100`;
+  logEventSource = new EventSource(url);
+  $("btnStartLogs").classList.add("hidden");
+  $("btnStopLogs").classList.remove("hidden");
+  smAutoScroll = true;
+
+  logEventSource.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if (d.error) { appendLogLine(`[error] ${d.error}`, "log-error"); stopLogStream(); return; }
+    if (d.line) appendLogLine(d.line);
+  };
+  logEventSource.onerror = () => { appendLogLine("[stream closed]", "log-dim"); stopLogStream(); };
+}
+
+function stopLogStream() {
+  if (logEventSource) { logEventSource.close(); logEventSource = null; }
+  $("btnStartLogs").classList.remove("hidden");
+  $("btnStopLogs").classList.add("hidden");
+}
+
+function appendLogLine(line, cssClass) {
+  const out = $("smLogOutput");
+  const span = document.createElement("span");
+  if (cssClass) {
+    span.className = cssClass;
+  } else {
+    const lower = line.toLowerCase();
+    if (lower.includes("error") || lower.includes(" err]") || lower.includes("[err]")) span.className = "log-error";
+    else if (lower.includes("warn")) span.className = "log-warn";
+  }
+  span.textContent = line + "\n";
+  out.appendChild(span);
+  while (out.children.length > 1200) out.removeChild(out.firstChild);
+  if (smAutoScroll) out.scrollTop = out.scrollHeight;
+}
+
+async function loadEnv() {
+  const btn = $("btnLoadEnv");
+  btn.textContent = "Loading…";
+  btn.disabled = true;
+  try {
+    const data = await fetch("/api/server/env/read").then((r) => r.json());
+    if (!data.ok) throw new Error(data.error);
+    $("smEnvEditor").value = data.content;
+    smSetStatus("smEnvStatus", "Loaded from server", "ok");
+  } catch (err) {
+    smSetStatus("smEnvStatus", err.message, "bad");
+  } finally {
+    btn.textContent = "Load from server";
+    btn.disabled = false;
+  }
+}
+
+async function saveEnv() {
+  const btn = $("btnSaveEnv");
+  btn.textContent = "Saving…";
+  btn.disabled = true;
+  try {
+    await postJson("/api/server/env/write", { content: $("smEnvEditor").value });
+    smSetStatus("smEnvStatus", "Saved to server ✓", "ok");
+  } catch (err) {
+    smSetStatus("smEnvStatus", err.message, "bad");
+  } finally {
+    btn.textContent = "Save to server";
+    btn.disabled = false;
+  }
+}

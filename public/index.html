@@ -91,6 +91,27 @@
               />
             </svg>
           </button>
+          <button
+            class="iconBtn"
+            id="navServerBtn"
+            title="Server Manager"
+            type="button"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="2" y="2" width="20" height="8" rx="2" />
+              <rect x="2" y="14" width="20" height="8" rx="2" />
+              <path d="M6 6h.01M6 18h.01" />
+            </svg>
+          </button>
         </div>
 
         <div class="iconNav-bottom">
@@ -130,6 +151,44 @@
         </div>
         <div id="tableList" class="sidebar-list">
           <div class="sidebar-empty">No tables loaded yet.</div>
+        </div>
+      </aside>
+
+      <!-- ── SERVER SIDEBAR ───────────────────────────── -->
+      <aside class="sidebar hidden" id="serverRail">
+        <div class="sidebar-header">
+          <span class="sidebar-title">SSH Config</span>
+          <div id="sshIndicator" class="connIndicator" title="Not connected"></div>
+        </div>
+        <div class="sidebar-inner">
+          <div class="field-row">
+            <label for="sshHost">Host / IP</label>
+            <input id="sshHost" type="text" autocomplete="off" placeholder="123.45.67.89" />
+          </div>
+          <div class="field-grid-2">
+            <div class="field-row">
+              <label for="sshUser">User</label>
+              <input id="sshUser" type="text" autocomplete="off" placeholder="root" />
+            </div>
+            <div class="field-row narrow">
+              <label for="sshPort">Port</label>
+              <input id="sshPort" type="number" value="22" />
+            </div>
+          </div>
+          <div class="field-row">
+            <label for="sshKeyPath">SSH Key Path</label>
+            <input id="sshKeyPath" type="text" autocomplete="off" placeholder="~/.ssh/id_rsa" />
+          </div>
+          <div class="field-row">
+            <label for="sshEnvPath">.env File Path</label>
+            <input id="sshEnvPath" type="text" autocomplete="off" placeholder="/var/www/app/.env" />
+            <span class="field-hint">Full path on the remote server.</span>
+          </div>
+          <div class="mini-actions">
+            <button id="btnSaveSSH" class="btn btn-sm" type="button">Save</button>
+            <button id="btnTestSSH" class="btn btn-sm btn-ghost" type="button">Test connection</button>
+          </div>
+          <div id="sshStatus" class="status-msg" style="margin-top:4px"></div>
         </div>
       </aside>
 
@@ -349,6 +408,75 @@
             </div>
           </div>
         </div>
+        <!-- ── SERVER VIEW ──────────────────────────── -->
+        <div id="serverView" class="view hidden">
+          <div class="sm-body">
+
+            <!-- Stats -->
+            <div class="sm-section">
+              <div class="sm-section-header">
+                <span class="sm-section-title">Server Stats</span>
+                <button id="btnRefreshStats" class="btn btn-sm btn-ghost" type="button">Refresh</button>
+              </div>
+              <div id="smStatsGrid" class="sm-stats-grid">
+                <div class="sm-stat-card">
+                  <div class="sm-stat-label">Disk</div>
+                  <div class="sm-stat-value" id="smStatDisk">—</div>
+                </div>
+                <div class="sm-stat-card">
+                  <div class="sm-stat-label">Memory</div>
+                  <div class="sm-stat-value" id="smStatMem">—</div>
+                </div>
+                <div class="sm-stat-card">
+                  <div class="sm-stat-label">Load</div>
+                  <div class="sm-stat-value" id="smStatLoad">—</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PM2 Processes -->
+            <div class="sm-section">
+              <div class="sm-section-header">
+                <span class="sm-section-title">PM2 Processes</span>
+                <button id="btnRefreshPM2" class="btn btn-sm btn-ghost" type="button">Refresh</button>
+              </div>
+              <div id="smPM2List">
+                <div class="sm-empty">Connect to a server to see processes.</div>
+              </div>
+            </div>
+
+            <!-- Log Viewer -->
+            <div class="sm-section">
+              <div class="sm-section-header">
+                <span class="sm-section-title">Logs</span>
+                <div class="sm-controls">
+                  <select id="smLogApp" class="sm-select">
+                    <option value="">All apps</option>
+                  </select>
+                  <button id="btnStartLogs" class="btn btn-sm btn-primary" type="button">▶ Stream</button>
+                  <button id="btnStopLogs" class="btn btn-sm btn-ghost hidden" type="button">■ Stop</button>
+                  <button id="btnClearLogs" class="btn btn-sm btn-ghost" type="button">Clear</button>
+                </div>
+              </div>
+              <pre id="smLogOutput" class="sm-log-output"></pre>
+            </div>
+
+            <!-- .env Editor -->
+            <div class="sm-section">
+              <div class="sm-section-header">
+                <span class="sm-section-title">.env Editor</span>
+                <div class="sm-controls">
+                  <button id="btnLoadEnv" class="btn btn-sm btn-ghost" type="button">Load from server</button>
+                  <button id="btnSaveEnv" class="btn btn-sm btn-primary" type="button">Save to server</button>
+                </div>
+              </div>
+              <div id="smEnvStatus" class="sm-env-status"></div>
+              <textarea id="smEnvEditor" class="sm-env-editor" spellcheck="false" placeholder="Click 'Load from server' to fetch your .env file…"></textarea>
+            </div>
+
+          </div>
+        </div>
+
       </div>
       <!-- /main -->
     </div>
