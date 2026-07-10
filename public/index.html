@@ -509,112 +509,14 @@
           </div>
 
           <div class="field-row">
-            <label for="connName">Profile name</label>
-            <input
-              id="connName"
-              type="text"
-              autocomplete="off"
-              placeholder="dev-eu-north-1"
-            />
-          </div>
-          <div class="mini-actions">
-            <button id="btnSaveConn" class="btn btn-sm" type="button">
-              Save
-            </button>
-            <button id="btnNewConn" class="btn btn-sm btn-ghost" type="button">
-              New
-            </button>
-          </div>
-          <div id="connList" class="item-list"></div>
-
-          <div class="list-divider" style="margin-top: 16px">
-            <span>Fields</span>
-          </div>
-
-          <div class="field-row">
-            <label for="dbUrl">DATABASE_URL <em>(optional)</em></label>
+            <label for="dbUrl">Database URL</label>
             <input
               id="dbUrl"
               type="password"
               autocomplete="off"
               placeholder="postgresql://user:pass@host/db"
             />
-            <span class="field-hint">If set, fields below are ignored.</span>
           </div>
-          <div class="field-grid-2">
-            <div class="field-row">
-              <label for="host">Host</label>
-              <input
-                id="host"
-                type="text"
-                autocomplete="off"
-                placeholder="your-db.amazonaws.com"
-              />
-            </div>
-            <div class="field-row narrow">
-              <label for="port">Port</label>
-              <input id="port" type="number" value="5432" />
-            </div>
-          </div>
-          <div class="field-grid-2">
-            <div class="field-row">
-              <label for="database">Database</label>
-              <input
-                id="database"
-                type="text"
-                autocomplete="off"
-                placeholder="postgres"
-              />
-            </div>
-            <div class="field-row">
-              <label for="user">User</label>
-              <input
-                id="user"
-                type="text"
-                autocomplete="off"
-                placeholder="postgres"
-              />
-            </div>
-          </div>
-          <div class="field-row">
-            <label for="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              autocomplete="off"
-              placeholder="••••••••"
-            />
-          </div>
-
-          <div class="toggle-group">
-            <label class="check"
-              ><input id="sslEnabled" type="checkbox" checked /><span
-                >Use SSL</span
-              ></label
-            >
-            <label class="check"
-              ><input id="sslRejectUnauthorized" type="checkbox" /><span
-                >Reject unauthorized</span
-              ></label
-            >
-            <label class="check"
-              ><input id="remember" type="checkbox" /><span
-                >Remember locally</span
-              ></label
-            >
-          </div>
-
-          <details class="adv-block">
-            <summary>Advanced SSL</summary>
-            <div class="field-row" style="margin-top: 8px">
-              <label for="caPem">CA PEM</label>
-              <textarea
-                id="caPem"
-                rows="4"
-                placeholder="Paste CA certificate PEM…"
-              ></textarea>
-            </div>
-          </details>
 
           <div style="margin-top: 16px">
             <button id="btnPing" class="btn btn-full" type="button">

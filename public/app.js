@@ -119,25 +119,7 @@ function closeConnectionModal() {
 
 function applyConnectionToForm(connection = {}, options = {}) {
   const { clearSecret = false } = options;
-
-  $("connName").value = connection.name || "";
   $("dbUrl").value = clearSecret ? "" : connection.url || "";
-  $("host").value = connection.host || "";
-  $("port").value = connection.port || 5432;
-  $("database").value = connection.database || "";
-  $("user").value = connection.user || "";
-  $("password").value = clearSecret ? "" : connection.password || "";
-  $("sslEnabled").checked =
-    typeof connection.sslEnabled === "boolean"
-      ? connection.sslEnabled
-      : Boolean(connection.ssl?.enabled);
-  $("sslRejectUnauthorized").checked =
-    typeof connection.sslRejectUnauthorized === "boolean"
-      ? connection.sslRejectUnauthorized
-      : Boolean(connection.ssl?.rejectUnauthorized);
-  $("caPem").value =
-    connection.caPem ||
-    (typeof connection.ssl?.caPem === "string" ? connection.ssl.caPem : "");
 }
 
 function readRuntimeConnection() {
@@ -157,77 +139,36 @@ function loadRemembered() {
   const raw = localStorage.getItem(STORAGE.lastForm);
   const data = raw ? safeJsonParse(raw) : null;
   if (!data) return;
-
   applyConnectionToForm(data, { clearSecret: true });
-  $("remember").checked = true;
-}
-
-function maybeRemember(connection) {
-  if (!$("remember").checked) {
-    localStorage.removeItem(STORAGE.lastForm);
-    return;
-  }
-
-  localStorage.setItem(
-    STORAGE.lastForm,
-    JSON.stringify({
-      host: connection.host,
-      port: connection.port,
-      database: connection.database,
-      user: connection.user,
-      sslEnabled: connection.ssl.enabled,
-      sslRejectUnauthorized: connection.ssl.rejectUnauthorized,
-      caPem: connection.ssl.caPem,
-    }),
-  );
 }
 
 function getConnection() {
   const url = $("dbUrl").value.trim();
-  const connection = {
-    url: url || undefined,
-    host: $("host").value.trim(),
-    port: Number($("port").value || 5432),
-    database: $("database").value.trim(),
-    user: $("user").value.trim(),
-    password: $("password").value,
-    ssl: {
-      enabled: $("sslEnabled").checked,
-      rejectUnauthorized: $("sslRejectUnauthorized").checked,
-      caPem: $("caPem").value,
-    },
-  };
-
-  maybeRemember(connection);
+  const connection = { url: url || undefined };
   writeRuntimeConnection(connection);
   return connection;
 }
 
 function connectionLabel() {
-  const active = connections.find((c) => c.id === activeConnId);
-  if (active?.name) return active.name;
-
-  const host = $("host").value.trim();
-  const db = $("database").value.trim();
-  if (host && db) return `${host} / ${db}`;
-  return host || db || "Unknown connection";
+  const url = $("dbUrl").value.trim();
+  if (!url) return "Unknown connection";
+  try {
+    const u = new URL(url);
+    return `${u.hostname}${u.pathname}`;
+  } catch {
+    return "Connected";
+  }
 }
 
 function computeConnSummary() {
-  const active = connections.find((c) => c.id === activeConnId);
-  if (active) {
-    return `${active.name || "(unnamed)"} • ${active.host}:${active.port} / ${active.database}`;
+  const url = $("dbUrl").value.trim();
+  if (!url) return "Not configured";
+  try {
+    const u = new URL(url);
+    return `${u.hostname}${u.pathname}`;
+  } catch {
+    return "Connected";
   }
-
-  const host = $("host").value.trim();
-  const port = $("port").value ? Number($("port").value) : 5432;
-  const db = $("database").value.trim();
-  const user = $("user").value.trim();
-  const parts = [];
-  if (host) parts.push(`${host}:${port}`);
-  if (db) parts.push(db);
-  if (user) parts.push(`as ${user}`);
-  return parts.length ? parts.join(" / ") : "Not configured";
 }
 
 function updateConnUi() {
@@ -242,14 +183,7 @@ function updateConnUi() {
     trigger.classList.toggle("is-connected", configured);
   }
 
-  if (active) {
-    setConnectionState(
-      "ok",
-      `${active.name || "(unnamed)"} • ${active.host}:${active.port} / ${active.database}`,
-    );
-  } else {
-    setConnectionState(null, summary);
-  }
+  setConnectionState(configured ? "ok" : null, summary);
 }
 
 function clearTable(tableId) {
@@ -919,79 +853,14 @@ async function runQuery() {
   }
 }
 
-function handleSaveConnection() {
-  const name = $("connName").value.trim();
-  if (!name) {
-    setStatus("Profile name is required.", "bad");
-    return;
-  }
-
-  const connection = getConnection();
-  if (!connection.host || !connection.database || !connection.user) {
-    setStatus(
-      "Host, database, and user are required to save a profile.",
-      "bad",
-    );
-    return;
-  }
-
-  const base = {
-    name,
-    host: connection.host,
-    port: connection.port,
-    database: connection.database,
-    user: connection.user,
-    sslEnabled: connection.ssl.enabled,
-    sslRejectUnauthorized: connection.ssl.rejectUnauthorized,
-    caPem: connection.ssl.caPem,
-  };
-
-  if (activeConnId && connections.some((entry) => entry.id === activeConnId)) {
-    const existing = connections.find((entry) => entry.id === activeConnId);
-    Object.assign(existing, base, {
-      updatedAt: nowIso(),
-      lastUsedAt: nowIso(),
-    });
-    setStatus(`Updated connection profile: ${name}`, "ok");
-  } else {
-    const id = uid();
-    activeConnId = id;
-    localStorage.setItem(STORAGE.activeConnId, activeConnId);
-    connections.push({
-      id,
-      ...base,
-      createdAt: nowIso(),
-      updatedAt: nowIso(),
-      lastUsedAt: nowIso(),
-    });
-    setStatus(`Saved connection profile: ${name}`, "ok");
-  }
-
-  writeList(STORAGE.connections, connections);
-  renderConnections();
-  updateConnUi();
-  setConnectionState("ok", computeConnSummary());
-  closeConnectionModal();
-}
-
 function handleNewConnection() {
   activeConnId = null;
   localStorage.removeItem(STORAGE.activeConnId);
   clearRuntimeConnection();
-  $("connName").value = "";
   $("dbUrl").value = "";
-  $("host").value = "";
-  $("port").value = 5432;
-  $("database").value = "";
-  $("user").value = "";
-  $("password").value = "";
-  $("sslEnabled").checked = true;
-  $("sslRejectUnauthorized").checked = false;
-  $("caPem").value = "";
   updateConnUi();
-  renderConnections();
   setConnectionState(null, "Not configured");
-  setStatus("New connection (unsaved)", "");
+  setStatus("", "");
 }
 
 function handleSaveQuery() {
@@ -1057,14 +926,7 @@ function handleClearHistory() {
 }
 
 function hasUsableConnection() {
-  const url = $("dbUrl").value.trim();
-  if (url) return true;
-
-  return Boolean(
-    $("host").value.trim() &&
-      $("database").value.trim() &&
-      $("user").value.trim(),
-  );
+  return Boolean($("dbUrl").value.trim());
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -1133,8 +995,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  $("btnSaveConn").addEventListener("click", handleSaveConnection);
-  $("btnNewConn").addEventListener("click", handleNewConnection);
   $("btnSaveQuery").addEventListener("click", handleSaveQuery);
   $("btnClearQuery").addEventListener("click", handleClearQuery);
   $("btnClearHistory").addEventListener("click", handleClearHistory);
